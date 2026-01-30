@@ -1,0 +1,6 @@
+@SemiconductorTestAnalysis.Api_HostAddress = http://localhost:0
+
+GET {{SemiconductorTestAnalysis.Api_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

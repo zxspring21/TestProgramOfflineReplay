@@ -1,0 +1,17 @@
+# Dependencies
+/node_modules
+
+# Build
+/dist
+/out-tsc
+.angular
+
+# IDE
+.idea
+.vscode
+*.swp
+*.swo
+
+# Misc
+*.log
+.DS_Store

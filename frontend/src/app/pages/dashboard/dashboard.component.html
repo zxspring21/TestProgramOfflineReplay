@@ -1,0 +1,149 @@
+<div class="dashboard">
+  <section class="upload-section">
+    <h2>上傳 STDF 檔案</h2>
+    <p class="hint">上傳後資料會寫入目前後端設定的資料庫（SQLite 或 MySQL）。</p>
+    <div class="upload-form">
+      <div class="field">
+        <label>選擇 Product（選填）</label>
+        <select [(ngModel)]="selectedProductId">
+          <option [ngValue]="null">-- 不指定，由 STDF 或系統建立 --</option>
+          <option *ngFor="let p of products" [ngValue]="p.id">{{ p.name }}{{ p.partNumber ? ' (' + p.partNumber + ')' : '' }}</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>STDF 檔案</label>
+        <input type="file" accept=".stdf,.std" (change)="onFileChange($event)" />
+      </div>
+      <button type="button" class="btn-upload" (click)="uploadStdf()" [disabled]="loading">
+        {{ loading ? '上傳中…' : '上傳並匯入' }}
+      </button>
+      @if (uploadMessage) {
+        <p class="message success">{{ uploadMessage }}</p>
+      }
+      @if (uploadError) {
+        <p class="message error">{{ uploadError }}</p>
+      }
+    </div>
+  </section>
+
+  <section class="data-section">
+    <h2>現有資料</h2>
+    <p class="hint">Company / Product / Lot → Wafer → TestSuite → TestItem。點擊可展開；點「Yield」「P-chart」「Wafer-to-wafer」可查分析。</p>
+
+    <h3 class="sub-heading">Companies</h3>
+    @if (companies.length === 0) {
+      <p class="empty">尚無 Company。</p>
+    } @else {
+      <ul class="company-list">
+        @for (c of companies; track c.id) {
+          <li class="company-item"><strong>{{ c.name }}</strong>{{ c.code ? ' (' + c.code + ')' : '' }} · {{ c.productCount }} Products</li>
+        }
+      </ul>
+    }
+
+    <h3 class="sub-heading">Lots / Wafers / TestSuites / TestItems</h3>
+    @if (lots.length === 0) {
+      <p class="empty">尚無 Lot 資料。請先上傳 STDF 檔案。</p>
+    } @else {
+      <ul class="lot-list">
+        @for (lot of lots; track lot.id) {
+          <li class="lot-item">
+            <button type="button" class="lot-header" (click)="toggleLot(lot.id)">
+              <span class="toggle">{{ expandedLotId === lot.id ? '▼' : '▶' }}</span>
+              <strong>Lot {{ lot.lotId }}</strong>
+              <span class="meta">Product: {{ lot.productName }} · {{ lot.waferCount }} Wafers · {{ lot.createdAt | date:'short' }}</span>
+            </button>
+            @if (expandedLotId === lot.id) {
+              <ul class="wafer-list">
+                @for (wafer of getWafers(lot.id); track wafer.id) {
+                  <li class="wafer-item">
+                    <button type="button" class="wafer-header" (click)="toggleWafer(wafer.id)">
+                      <span class="toggle">{{ expandedWaferId === wafer.id ? '▼' : '▶' }}</span>
+                      <strong>Wafer {{ wafer.waferId }}</strong>
+                      <span class="meta">Index {{ wafer.waferIndex }} · {{ wafer.testSuiteCount }} TestSuites · {{ wafer.dieCount }} Dies</span>
+                    </button>
+                    <span class="action-wrap"><button type="button" class="btn-analysis" (click)="runYieldByWafer(wafer.id)">Yield</button></span>
+                    @if (expandedWaferId === wafer.id) {
+                      <ul class="suite-list">
+                        @for (suite of getTestSuites(wafer.id); track suite.id) {
+                          <li class="suite-item">
+                            <button type="button" class="suite-header" (click)="toggleSuite(suite.id)">
+                              <span class="toggle">{{ expandedSuiteId === suite.id ? '▼' : '▶' }}</span>
+                              <span class="suite-name">{{ suite.name }}</span>
+                              <span class="meta">Sequence {{ suite.sequence }} · {{ suite.testItemCount }} TestItems</span>
+                            </button>
+                            <span class="action-wrap"><button type="button" class="btn-analysis" (click)="runYieldBySuite(suite.id)">Yield</button></span>
+                            @if (expandedSuiteId === suite.id) {
+                              <ul class="testitem-list">
+                                @for (item of getTestItems(suite.id); track item.id) {
+                                  <li class="testitem-item">
+                                    <span class="item-name">{{ item.name }}</span>
+                                    <span class="meta">#{{ item.testNumber }}{{ item.units ? ' ' + item.units : '' }}</span>
+                                    <span class="action-wrap">
+                                      <button type="button" class="btn-analysis" (click)="runTestItemStats(item, wafer.id)">P-chart／統計</button>
+                                      <button type="button" class="btn-analysis" (click)="runWaferToWafer(lot.id, item.id)">Wafer-to-wafer</button>
+                                    </span>
+                                  </li>
+                                }
+                              </ul>
+                            }
+                          </li>
+                        }
+                      </ul>
+                    }
+                  </li>
+                }
+              </ul>
+            }
+          </li>
+        }
+      </ul>
+    }
+  </section>
+
+  <section class="analysis-section">
+    <h2>分析結果</h2>
+    @if (yieldResult) {
+      <div class="result-box">
+        <h3>Yield（{{ yieldResult.scope }} #{{ yieldResult.id }}）</h3>
+        <p>Total: {{ yieldResult.total }} · Pass: {{ yieldResult.pass }} · Fail: {{ yieldResult.fail }} · Yield: {{ yieldResult.yieldPct | number:'1.2-2' }}%</p>
+      </div>
+    }
+    @if (testItemStatsResult) {
+      <div class="result-box">
+        <h3>P-chart／TestItem 統計（{{ testItemStatsResult.testItemName }}）</h3>
+        <p>Sample: {{ testItemStatsResult.sampleCount }} · Pass: {{ testItemStatsResult.passCount }} · Fail: {{ testItemStatsResult.failCount }}</p>
+        <p>Mean: {{ testItemStatsResult.mean | number:'1.4-4' }} · StdDev: {{ testItemStatsResult.stdDev | number:'1.4-4' }} · Min: {{ testItemStatsResult.min | number:'1.4-4' }} · Max: {{ testItemStatsResult.max | number:'1.4-4' }}</p>
+        @if (testItemStatsResult.lowLimit != null || testItemStatsResult.highLimit != null) {
+          <p>Limit: {{ testItemStatsResult.lowLimit ?? '-' }} ~ {{ testItemStatsResult.highLimit ?? '-' }}</p>
+        }
+      </div>
+    }
+    @if (waferToWaferResult.length > 0) {
+      <div class="result-box">
+        <h3>Wafer-to-wafer</h3>
+        <table class="analysis-table">
+          <thead>
+            <tr><th>Wafer</th><th>Index</th><th>N</th><th>Mean</th><th>StdDev</th><th>Min</th><th>Max</th></tr>
+          </thead>
+          <tbody>
+            @for (row of waferToWaferResult; track row.waferId) {
+              <tr>
+                <td>{{ row.waferIdName }}</td>
+                <td>{{ row.waferIndex }}</td>
+                <td>{{ row.sampleCount }}</td>
+                <td>{{ row.mean | number:'1.4-4' }}</td>
+                <td>{{ row.stdDev | number:'1.4-4' }}</td>
+                <td>{{ row.min | number:'1.4-4' }}</td>
+                <td>{{ row.max | number:'1.4-4' }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+    @if (!yieldResult && !testItemStatsResult && waferToWaferResult.length === 0) {
+      <p class="empty">在上方點「Yield」「P-chart／統計」或「Wafer-to-wafer」後，結果會顯示於此。</p>
+    }
+  </section>
+</div>

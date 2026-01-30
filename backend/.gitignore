@@ -1,0 +1,15 @@
+# Build
+[Ss]emiconductorTestAnalysis.Api/[Bb]in/
+[Ss]emiconductorTestAnalysis.Api/[Oo]bj/
+[Ss]emiconductorTestAnalysis.Api/[Ll]og/
+[Ss]emiconductorTestAnalysis.Api/[Oo]ut/
+
+# SQLite
+*.db
+*.db-shm
+*.db-wal
+
+# IDE
+.idea
+.vscode
+*.user
